@@ -64,24 +64,32 @@ def ref_forward(q, k, v, scale_factor, bias_max=8.0, return_intermediates=False,
     return o
 
 def main():
-    B, H, N_q, N_k, D = 1, 16, 4096, 4096, 128
+    configs = [
+        (1, 16, 4096, 4096, 128),
+        (1, 16, 2048, 2048, 128),
+        (1, 16, 8192, 8192, 64),
+        (2, 8, 1024, 1024, 256),
+    ]
     dtype = torch.bfloat16
 
     torch.manual_seed(0)
 
-    q = torch.randn(B, H, N_q, D, device='cuda', dtype=dtype)
-    k = torch.randn(B, H, N_k, D, device='cuda', dtype=dtype)
-    v = torch.randn(B, H, N_k, D, device='cuda', dtype=dtype)
+    for idx, (B, H, N_q, N_k, D) in enumerate(configs, start=1):
+        print(f"\n=== Configuration {idx}: B={B}, H={H}, N_q={N_q}, N_k={N_k}, D={D} ===")
 
-    scale = 1.0 / math.sqrt(D)
+        q = torch.randn(B, H, N_q, D, device='cuda', dtype=dtype)
+        k = torch.randn(B, H, N_k, D, device='cuda', dtype=dtype)
+        v = torch.randn(B, H, N_k, D, device='cuda', dtype=dtype)
 
-    o_ref = ref_forward(q, k, v, scale_factor=scale, bias_max=8.0, return_intermediates=False, verbose=False)
+        scale = 1.0 / math.sqrt(D)
 
-    print("\nRunning Triton forward...")
-    o_tri = co_alibi_attention(q, k, v, causal=True, sm_scale=scale)
+        o_ref = ref_forward(q, k, v, scale_factor=scale, bias_max=8.0, return_intermediates=False, verbose=False)
 
-    print("\n--- Numerical comparison ---")
-    assert_similar(o_tri, o_ref, eps=1e-4, name="output")
+        print("Running Triton forward...")
+        o_tri = co_alibi_attention(q, k, v, causal=True, sm_scale=scale)
+
+        print("--- Numerical comparison ---")
+        assert_similar(o_tri, o_ref, eps=1e-4, name="output")
 
 if __name__ == "__main__":
-    main() 
+    main()
